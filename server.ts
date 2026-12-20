@@ -12,6 +12,10 @@ const target = z.object({ path: filePathSchema, threadId: z.string().min(1), loc
 export const rpcContract = defineRpcContract({
   configuration: { input: z.object({}), output: configurationSchema },
   saveConfiguration: { input: configurationSchema, output: configurationSchema },
+  autosaveConfiguration: {
+    input: z.object({ base: configurationSchema, next: configurationSchema }),
+    output: configurationSchema,
+  },
   openFilePanel: { input: target.extend({ action: z.string().regex(/^(preview|explorer|viewer:[a-zA-Z0-9_.-]+:[a-zA-Z0-9_.-]+)$/u), line: z.number().int().positive().optional(), endLine: z.number().int().positive().optional() }), output: z.object({ tabId: z.string() }) },
   openDefault: { input: target, output: z.object({ ok: z.literal(true) }) },
   runTool: {
@@ -34,11 +38,19 @@ export default function plugin(bb: BbPluginApi) {
     const stored = await bb.storage.kv.get<unknown>("configuration");
     return stored === undefined ? structuredClone(defaultConfiguration) : configurationSchema.parse(stored);
   }
-  async function saveConfiguration(value: unknown) {
+  let writes: Promise<unknown> = Promise.resolve();
+  function saveConfiguration(value: unknown, base?: z.infer<typeof configurationSchema>) {
     const config = configurationSchema.parse(value);
-    await bb.storage.kv.set("configuration", config);
-    bb.realtime.publish("configuration", null);
-    return config;
+    const write = writes.then(async () => {
+      if (base && JSON.stringify(await configuration()) !== JSON.stringify(base)) {
+        throw new Error("Rules changed in another window. Discard local edits to load the latest rules.");
+      }
+      await bb.storage.kv.set("configuration", config);
+      bb.realtime.publish("configuration", null);
+      return config;
+    });
+    writes = write.catch(() => {});
+    return write;
   }
   bb.cli.register(settingsCli(configuration, saveConfiguration));
   async function requireLocalThread(threadId: string, locale: Locale) {
@@ -52,7 +64,8 @@ export default function plugin(bb: BbPluginApi) {
   }
   bb.rpc.register(rpcContract, {
     configuration: async () => configuration(),
-    saveConfiguration,
+    saveConfiguration: value => saveConfiguration(value),
+    autosaveConfiguration: ({ base, next }) => saveConfiguration(next, base),
     openFilePanel: async ({ path, threadId, locale, action, line, endLine }) => {
       const hostId = await requireLocalThread(threadId, locale);
       if (!await inspectFile(path, locale)) throw new Error(getMessages(locale).fileNotFound);

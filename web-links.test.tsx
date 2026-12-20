@@ -76,7 +76,7 @@ describe("settings", () => {
     expect(slot.getByRole("textbox", { name: "URL pattern 1" })).toBeTruthy();
     expect(document.activeElement).toBe(slot.getByRole("combobox", { name: "Expected outcome 1" }));
     expect((slot.getByRole("combobox", { name: "Expected outcome 1" }) as HTMLSelectElement).value).toBe("bb");
-    expect(slot.getByRole("button", { name: "Save changes" }).hasAttribute("disabled")).toBe(false);
+    expect(slot.queryByRole("button", { name: "Save changes" })).toBeNull();
     expect(sessionStorage.getItem("link-rules:example")).toBe(null);
   });
   it("handles a second request without remounting or losing edits, and avoids duplicates", async () => {
@@ -97,8 +97,8 @@ describe("settings", () => {
 
   it("edits expected outcomes and narratives, applies the domain rule and saves", async () => {
     let stored: Configuration = structuredClone(defaultConfiguration);
-    const save = vi.fn((value: unknown) => { stored = configurationSchema.parse(value); return structuredClone(stored); });
-    const slot = renderSlot(app.settingsSections[0], {}, { rpc: { configuration: () => structuredClone(stored), saveConfiguration: save } });
+    const save = vi.fn((value: unknown) => { stored = configurationSchema.parse((value as { next: unknown }).next); return structuredClone(stored); });
+    const slot = renderSlot(app.settingsSections[0], {}, { rpc: { configuration: () => structuredClone(stored), autosaveConfiguration: save } });
     mounted.push(slot);
     const outcome = await slot.findByRole("combobox", { name: "Expected outcome 2" });
     fireEvent.change(outcome, { target: { value: "external" } });
@@ -107,7 +107,7 @@ describe("settings", () => {
     const applyButtons = slot.getAllByRole("button", { name: "Use domain rule" });
     fireEvent.click(applyButtons[1]);
     expect(slot.queryByText("Expected Main browser; gets BB browser")).toBe(null);
-    fireEvent.click(slot.getByRole("button", { name: "Save changes" }));
+    expect(save).not.toHaveBeenCalled();
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(stored.examples[1].narrative).toBe("All GitHub links belong in my main browser.");
     expect(stored.webRules[0]).toEqual({ pattern: "^https?://github\\.com([/:?#]|$)", action: "external" });
@@ -117,12 +117,50 @@ describe("settings", () => {
     const pattern = await slot.findByRole("textbox", { name: "URL pattern 1" });
     fireEvent.change(pattern, { target: { value: "[" } });
     expect(slot.getByRole("alert").textContent).toContain("Invalid URL pattern");
-    expect((slot.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(slot.getByText("Fix errors to save changes")).toBeTruthy();
     fireEvent.change(pattern, { target: { value: "slack\\.com" } });
     fireEvent.click(slot.getByRole("button", { name: "Remove example 2" }));
     fireEvent.click(slot.getByRole("button", { name: "Remove example 1" }));
     expect(slot.getByText("Add a few links to show the behavior you want.")).toBeTruthy();
     fireEvent.click(slot.getByRole("tab", { name: "Files" }));
     expect(slot.getByRole("combobox", { name: "Default for file links" })).toBeTruthy();
+  });
+
+  it("saves edits made during an in-flight save against the new saved configuration", async () => {
+    let stored = structuredClone(defaultConfiguration);
+    let finishFirstSave!: () => void;
+    const firstSave = new Promise<void>(resolve => { finishFirstSave = resolve; });
+    const save = vi.fn(async (value: unknown) => {
+      const { base, next } = value as { base: Configuration; next: Configuration };
+      if (save.mock.calls.length === 1) await firstSave;
+      expect(base).toEqual(stored);
+      stored = structuredClone(next);
+      return stored;
+    });
+    const slot = renderSlot(app.settingsSections[0], {}, { rpc: { configuration: () => structuredClone(stored), autosaveConfiguration: save } });
+    mounted.push(slot);
+    const pattern = await slot.findByRole("textbox", { name: "URL pattern 1" });
+    fireEvent.change(pattern, { target: { value: "first" } });
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    fireEvent.change(pattern, { target: { value: "second" } });
+    finishFirstSave();
+    await waitFor(() => expect(stored.webRules[0].pattern).toBe("second"));
+    expect(save).toHaveBeenCalledTimes(2);
+    expect((pattern as HTMLInputElement).value).toBe("second");
+  });
+
+  it("keeps local edits visible when another window saves first", async () => {
+    let stored = structuredClone(defaultConfiguration);
+    const save = vi.fn(() => { throw new Error("Rules changed in another window"); });
+    const slot = renderSlot(app.settingsSections[0], {}, { rpc: { configuration: () => structuredClone(stored), autosaveConfiguration: save } });
+    mounted.push(slot);
+    const pattern = await slot.findByRole("textbox", { name: "URL pattern 1" }) as HTMLInputElement;
+    fireEvent.change(pattern, { target: { value: "local edit" } });
+    stored = { ...stored, webRules: [{ ...stored.webRules[0], pattern: "elsewhere" }] };
+    const discard = await slot.findByRole("button", { name: "Discard local edits" });
+    expect(pattern.value).toBe("local edit");
+    expect(save).toHaveBeenCalledTimes(1);
+    fireEvent.click(discard);
+    expect(pattern.value).toBe("elsewhere");
   });
 });

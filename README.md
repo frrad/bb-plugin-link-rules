@@ -12,11 +12,11 @@ Open **Link Rules** in the sidebar or **Settings → Link Rules**. The two tabs 
 - **Examples & intent:** save example URLs, choose expected outcomes and describe what should happen to similar links. Each example reports whether the current rules agree. **Use domain rule** adds or updates a rule for that example's exact hostname at the top. Narrative text is saved intent, not an automatically executed instruction.
 - **Try a link:** see the winning rule and destination before saving.
 - **File links:** rules and examples appear side by side, like Web. Choose built-in preview, an installed viewer such as Office Viewer — PDF, or the file explorer. Code and text default to built-in preview; other files automatically use the first matching installed viewer, falling back to built-in preview. Folders open the BB file explorer.
-- **File examples:** save a file path, desired viewer, and intent. Each example checks the same routing used by clicks. **Use extension rule** creates or updates the rule for that extension; Save changes applies it.
+- **File examples:** save a file path, desired viewer, and intent. Each example checks the same routing used by clicks. **Use extension rule** creates or updates the rule for that extension.
 
-Click **Save changes** to apply edits. Empty web rule and example lists are supported.
+Valid edits save automatically after a short pause. Empty web rule and example lists are supported.
 
-Right-click a web link for its current default, one-off opening options, Copy link, Copy, Select all, and **Change default…**, which opens Web settings and adds that URL as a focused, editable example next to the rules. Save changes persists the example. Shift-right-click bypasses the plugin's menu. Modified clicks retain BB's behavior.
+Right-click a web link for its current default, one-off opening options, Copy link, Copy, Select all, and **Change default…**, which opens Web settings and adds that URL as a focused, editable example next to the rules. Shift-right-click bypasses the plugin's menu. Modified clicks retain BB's behavior.
 
 Right-click a verified file link for **Default: [viewer name]**, one-off installed viewers, file explorer, **More open options…**, copy actions, and **Change default…**. Change default opens Files settings with that file as a focused example, keeping existing draft edits. More open options and Shift-right-click retain BB’s original viewer/terminal menu. Unverified files retain BB’s menu. System application and system file manager actions remain separately labeled choices under “On the file host” in settings.
 

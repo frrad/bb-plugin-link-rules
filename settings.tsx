@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { builtInActions, configurationSchema, type Configuration } from "./actions";
 import { applyExample, domainPattern, webActionFor, webActionLabels, webActions, webUrl, type LinkExample, type WebAction, type WebRule } from "./web-rules";
@@ -27,7 +27,9 @@ export function FileLinkSettings() {
   const [base, setBase] = useState<Configuration | null>(null);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const pendingSave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const inFlight = useRef<Promise<Configuration | null> | null>(null);
   const [pendingExample, setPendingExample] = useState(readExampleRequest);
   const [focusedExample, setFocusedExample] = useState<{ url: string; id: string } | null>(null);
   const examplesRoot = useRef<HTMLDivElement>(null);
@@ -37,16 +39,53 @@ export function FileLinkSettings() {
   const [focusedFile, setFocusedFile] = useState<{ path: string; id: string } | null>(null);
   const filesRoot = useRef<HTMLElement>(null);
   const [filename, setFilename] = useState("photo.png");
-  const dirty = !!draft && JSON.stringify(toConfig(draft)) !== JSON.stringify(base);
+  const candidate = useMemo(() => draft && toConfig(draft), [draft]);
+  const parsed = useMemo(() => candidate && configurationSchema.safeParse(candidate), [candidate]);
+  const checked = parsed?.success ? parsed.data : null;
+  const dirty = !!candidate && JSON.stringify(checked ?? candidate) !== JSON.stringify(base);
+  const conflict = !!config && !!base && JSON.stringify(config) !== JSON.stringify(base);
   useEffect(() => {
-    if (config && !dirty) { setDraft(toDraft(config)); setBase(config); }
-  }, [config, dirty]);
+    if (config && (!base || (!busy && !dirty && conflict))) {
+      setDraft(toDraft(config));
+      setBase(config);
+    }
+  }, [config, base, busy, dirty, conflict]);
   useEffect(() => {
-    if (!dirty) return;
+    clearTimeout(pendingSave.current);
+    pendingSave.current = undefined;
+    if (!base || !checked || (!dirty && !busy) || saveError || (!busy && conflict)) return;
+
+    // Keep the latest valid edit queued when the settings panel closes.
+    const timer = setTimeout(async () => {
+      const previous = inFlight.current;
+      const expected = previous ? await previous : base;
+      if (!expected || pendingSave.current !== timer || JSON.stringify(expected) === JSON.stringify(checked)) return;
+
+      setBusy(true);
+      const write = rpc.call("autosaveConfiguration", { base: expected, next: checked })
+        .then(async next => {
+          setBase(next);
+          await reload();
+          return next;
+        })
+        .catch(async cause => {
+          setSaveError(cause instanceof Error ? cause.message : String(cause));
+          await reload();
+          return null;
+        });
+      inFlight.current = write;
+      await write;
+      inFlight.current = null;
+      setBusy(false);
+    }, 400);
+    pendingSave.current = timer;
+  }, [base, busy, checked, conflict, dirty, reload, rpc, saveError]);
+  useEffect(() => {
+    if (!dirty && !busy) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, busy]);
   useEffect(() => {
     const receive = () => setPendingExample(readExampleRequest());
     window.addEventListener(exampleRequestEvent, receive);
@@ -57,15 +96,14 @@ export function FileLinkSettings() {
     const existing = draft.examples.find(example => example.url === pendingExample.url);
     setTab("web"); setSample(pendingExample.url);
     if (!existing && draft.examples.length >= 30) {
-      setSaveError("Remove an example to make room for this link (30 maximum).");
+      setRequestError("Remove an example to make room for this link (30 maximum).");
       return;
     }
     const example = existing ?? { url: pendingExample.url, action: pendingExample.action ?? webActionFor(config!, pendingExample.url)?.action ?? draft.webDefault, narrative: "" };
     if (draft.examples[0] !== existing || !existing) {
       setDraft({ ...draft, examples: [example, ...draft.examples.filter(item => item !== existing)] });
-      setSaved(false);
     }
-    setFocusedExample({ url: example.url, id: pendingExample.id }); setSaveError(null);
+    setFocusedExample({ url: example.url, id: pendingExample.id }); setRequestError(null);
     if (readExampleRequest()?.id === pendingExample.id) sessionStorage.removeItem(exampleRequestKey);
     setPendingExample(null);
   }, [config, draft, pendingExample]);
@@ -86,13 +124,12 @@ export function FileLinkSettings() {
     if (!draft || !pendingFile) return;
     setTab("files"); setFilename(pendingFile.path);
     const existing = draft.fileExamples.find(example => example.path === pendingFile.path);
-    if (!existing && draft.fileExamples.length >= 30) { setSaveError("Remove a file example to make room (30 maximum)."); return; }
+    if (!existing && draft.fileExamples.length >= 30) { setRequestError("Remove a file example to make room (30 maximum)."); return; }
     const example = existing ?? { path: pendingFile.path, action: pendingFile.action ?? draft.defaultAction, directory: pendingFile.directory ?? false, narrative: "" };
     if (!existing || draft.fileExamples[0] !== existing) {
       setDraft({ ...draft, fileExamples: [example, ...draft.fileExamples.filter(item => item !== existing)] });
-      setSaved(false);
     }
-    setFocusedFile({ path: pendingFile.path, id: pendingFile.id });
+    setFocusedFile({ path: pendingFile.path, id: pendingFile.id }); setRequestError(null);
     if (readFileRequest()?.id === pendingFile.id) sessionStorage.removeItem(fileRequestKey);
     setPendingFile(null);
   }, [draft, pendingFile]);
@@ -102,11 +139,9 @@ export function FileLinkSettings() {
     card?.scrollIntoView?.({ block: "nearest" }); card?.querySelector<HTMLSelectElement>("select")?.focus({ preventScroll: true });
   }, [focusedFile]);
   if (!draft || !config) return <div className="lr-settings"><p role={error ? "alert" : "status"}>{error ?? "Loading rules…"}</p>{error && <button onClick={() => void reload()}>Retry</button>}</div>;
-  const parsed = configurationSchema.safeParse(toConfig(draft));
-  const checked = parsed.success ? parsed.data : null;
   const sampleResult = checked ? webActionFor(checked, sample) : null;
   const fileLabels = destinationLabels(draft, viewers);
-  function edit(next: Draft) { setDraft(next); setSaved(false); setSaveError(null); }
+  function edit(next: Draft) { setDraft(next); setSaveError(null); }
   function patchRule(index: number, patch: Partial<WebRule>) { edit({ ...draft!, webRules: draft!.webRules.map((rule, i) => i === index ? { ...rule, ...patch } : rule) }); }
   function patchExample(index: number, patch: Partial<LinkExample>) { edit({ ...draft!, examples: draft!.examples.map((example, i) => i === index ? { ...example, ...patch } : example) }); }
   function move(index: number, by: number) {
@@ -125,15 +160,6 @@ export function FileLinkSettings() {
   function patchFileExample(index: number, patch: Partial<FileExample>) {
     edit({ ...draft!, fileExamples: draft!.fileExamples.map((example, i) => i === index ? { ...example, ...patch } : example) });
   }
-  async function save() {
-    if (!parsed.success) return;
-    setBusy(true); setSaveError(null);
-    try {
-      const next = await rpc.call("saveConfiguration", parsed.data);
-      setBase(next); setDraft(toDraft(next)); setSaved(true); await reload();
-    } catch (cause) { setSaveError(cause instanceof Error ? cause.message : String(cause)); }
-    finally { setBusy(false); }
-  }
   return <div className="lr-settings" data-link-rules>
     <header className="lr-heading"><div><h2>Where links open</h2><p>Set destinations, add exceptions, and check your examples.</p></div></header>
     <nav className="lr-tabs" role="tablist" aria-label="Link settings sections">{([ ["web", "Web", draft.webRules.length], ["files", "Files", draft.rules.length] ] as const).map(([id, title, count]) => <button key={id} id={`lr-tab-${id}`} role="tab" aria-label={title} aria-selected={tab === id} aria-controls={`lr-panel-${id}`} onClick={() => setTab(id)} onKeyDown={event => {
@@ -142,7 +168,7 @@ export function FileLinkSettings() {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
       event.preventDefault(); const next = tabs[(index + 1) % 2]; setTab(next); document.getElementById(`lr-tab-${next}`)?.focus();
     }} tabIndex={tab === id ? 0 : -1}>{title}<span aria-hidden="true">{count}</span></button>)}</nav>
-    <fieldset disabled={busy}>
+    <fieldset>
       <div className="lr-tab-panels">
         <section id="lr-panel-web" role="tabpanel" aria-labelledby="lr-tab-web" hidden={tab !== "web"}>
           <div className="lr-default"><div><h3>Default destination</h3><p>For web links without a matching rule.</p></div><WebActionSelect label="Default for web links" value={draft.webDefault} onChange={webDefault => edit({ ...draft, webDefault })} /></div>
@@ -215,9 +241,15 @@ export function FileLinkSettings() {
         </div>
       </section>
     </fieldset>
-    {!parsed.success && dirty && <p className="lr-error" role="alert">{parsed.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`).join(" · ")}</p>}
-    {saveError && <p className="lr-error" role="alert">{saveError}</p>}
-    {dirty && JSON.stringify(base) !== JSON.stringify(config) && <p className="lr-error" role="alert">Rules changed in another window. Discard to load them, or save to replace them.</p>}
-    <footer className="lr-footer"><span role="status">{busy ? "Saving…" : saved ? "Saved" : dirty ? "Unsaved changes" : "All changes saved"}</span><div><button disabled={!dirty || busy} onClick={() => { setDraft(toDraft(config)); setBase(config); setSaveError(null); setSaved(false); }}>Discard</button><button className="lr-primary" disabled={!dirty || !parsed.success || busy} onClick={() => void save()}>Save changes</button></div></footer>
+    {parsed && !parsed.success && dirty && <p className="lr-error" role="alert">{parsed.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`).join(" · ")}</p>}
+    {requestError && <p className="lr-error" role="alert">{requestError}</p>}
+    {dirty && !busy && conflict ? <p className="lr-error" role="alert">Rules changed in another window. Discard local edits to load the latest rules.</p> : saveError && <p className="lr-error" role="alert">{saveError}</p>}
+    <footer className="lr-footer">
+      <span role="status">{busy ? "Saving…" : dirty ? !checked ? "Fix errors to save changes" : conflict || saveError ? "Unsaved changes" : "Autosaving…" : "All changes saved"}</span>
+      {dirty && !busy && (conflict || saveError) && <div>
+        <button onClick={() => { setDraft(toDraft(config)); setBase(config); setSaveError(null); }}>Discard local edits</button>
+        {!conflict && checked && <button onClick={() => setSaveError(null)}>Retry</button>}
+      </div>}
+    </footer>
   </div>;
 }

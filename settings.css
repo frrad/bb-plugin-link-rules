@@ -56,7 +56,6 @@
 .lr-tools .lr-file-rule { grid-template-columns:150px minmax(0,1fr) 26px; }
 .lr-settings .lr-footer { justify-content:space-between;padding:10px 0;position:sticky;bottom:0;background:var(--background,#fff);font-size:11px;color:var(--muted-foreground,#666); }
 .lr-footer>div { display:flex;gap:6px; }
-.lr-settings .lr-primary { background:var(--primary,#262626);color:var(--primary-foreground,#fff);border-color:transparent; }
 .lr-settings .lr-error { color:var(--destructive-text,#b42318);font-size:11px;margin-top:8px;overflow-wrap:anywhere; }
 .lr-menu { position:fixed;z-index:10000;width:245px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow-y:auto;padding:5px;border:1px solid var(--border,#ddd);border-radius:9px;background:var(--popover,#fff);color:var(--popover-foreground,#262626);box-shadow:0 5px 22px #0003; }
 .lr-menu button { display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:6px 9px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer; }
