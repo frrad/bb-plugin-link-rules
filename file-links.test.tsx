@@ -88,8 +88,8 @@ describe("file-link menu", () => {
 describe("file examples", () => {
   it("preserves edits, avoids duplicates, checks desired outcomes, applies an extension rule and saves", async () => {
     let stored: Configuration = structuredClone(defaultConfiguration);
-    const save = vi.fn((value: unknown) => { stored = configurationSchema.parse(value); return structuredClone(stored); });
-    const slot = renderSlot(app.settingsSections[0], {}, { rpc: { configuration: () => structuredClone(stored), saveConfiguration: save } }); mounted.push(slot);
+    const save = vi.fn((value: unknown) => { stored = configurationSchema.parse((value as { next: unknown }).next); return structuredClone(stored); });
+    const slot = renderSlot(app.settingsSections[0], {}, { rpc: { configuration: () => structuredClone(stored), autosaveConfiguration: save } }); mounted.push(slot);
     fireEvent.change(await slot.findByRole("textbox", { name: "General rule 1" }), { target: { value: "Keep this draft" } });
     act(() => requestFile("/tmp/report.PDF", "viewer:pdf-preview:pdf"));
     await waitFor(() => expect(document.activeElement).toBe(slot.getByRole("combobox", { name: "Desired file outcome 1" })));
@@ -103,7 +103,7 @@ describe("file examples", () => {
     fireEvent.click(slot.getByRole("button", { name: "Use extension rule" }));
     expect((slot.getByRole("textbox", { name: "Extensions 1" }) as HTMLInputElement).value).toBe(".pdf");
     expect((slot.getByRole("combobox", { name: "File action 1" }) as HTMLSelectElement).value).toBe("viewer:office-viewer:pdf");
-    fireEvent.click(slot.getByRole("button", { name: "Save changes" }));
+    expect(save).not.toHaveBeenCalled();
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(stored.fileExamples[0]).toMatchObject({ path: "/tmp/report.PDF", action: "viewer:office-viewer:pdf", narrative: "PDFs in the sidebar" });
     expect(stored.examples[0].narrative).toBe("Keep this draft");
