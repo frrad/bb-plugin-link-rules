@@ -24,7 +24,6 @@
 .lr-settings .lr-text-button { border:0;background:transparent;color:var(--muted-foreground,#666);font-size:11px;padding:2px 0; }
 .lr-settings .lr-mono { font-family:var(--font-mono,monospace);font-size:11px; }
 .lr-list { overflow:auto;scrollbar-width:thin; }
-.lr-rule-list { max-height:180px; }
 .lr-rule { padding:7px 0;border-top:1px solid var(--border,#e5e5e5); }
 .lr-rule-main,.lr-example-top { display:grid;grid-template-columns:minmax(0,1fr) 125px;gap:6px; }
 .lr-rule-controls { justify-content:flex-end;margin-top:4px;gap:4px; }
@@ -88,7 +87,6 @@
 .lr-rule-main,.lr-example-top { grid-template-columns:minmax(0,1fr) 155px;gap:10px; }
 .lr-table-heading { display:grid;grid-template-columns:minmax(0,1fr) 155px;gap:10px;padding:6px 0;color:var(--muted-foreground,#666);font-size:11px;font-weight:500; }
 .lr-rule { padding:9px 0; }
-.lr-rule-list { max-height:160px; }
 .lr-settings .lr-mono { font-size:12px; }
 .lr-rule-controls small { font-size:11px; }
 .lr-tester { margin-top:14px;padding:12px;border:1px solid var(--border,#ddd);border-radius:7px;background:var(--muted,#f7f7f7); }

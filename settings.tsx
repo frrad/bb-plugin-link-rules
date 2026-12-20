@@ -149,13 +149,11 @@ export function FileLinkSettings() {
           <div className="lr-web-grid"><section className="lr-web-rules" aria-label="URL rules">
           <div className="lr-section-heading"><div><h3>URL rules</h3><p className="lr-hint">Exceptions to the default. First match wins.</p></div><button className="lr-add-button" disabled={draft.webRules.length >= 50} onClick={() => edit({ ...draft, webRules: [...draft.webRules, { pattern: "", action: draft.webDefault }] })}>+ Add rule</button></div>
           <div className="lr-table-heading"><span>URL pattern</span><span>Open in</span></div>
-          <div className="lr-list lr-rule-list">
-            {draft.webRules.map((rule, index) => <div className="lr-rule" key={index}>
-              <div className="lr-rule-main"><input aria-label={`URL pattern ${index + 1}`} className="lr-mono" value={rule.pattern} spellCheck={false} placeholder="^https://example\.com/" onChange={event => patchRule(index, { pattern: event.target.value })} /><WebActionSelect label={`Web action ${index + 1}`} value={rule.action} onChange={action => patchRule(index, { action })} /></div>
-              <div className="lr-rule-controls"><small>Rule {index + 1}</small><button aria-label={`Move rule ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button><button aria-label={`Move rule ${index + 1} down`} disabled={index === draft.webRules.length - 1} onClick={() => move(index, 1)}>↓</button><button aria-label={`Remove web rule ${index + 1}`} onClick={() => edit({ ...draft, webRules: draft.webRules.filter((_, i) => i !== index) })}>×</button></div>
-            </div>)}
-            {!draft.webRules.length && <p className="lr-empty">All web links use the default above.</p>}
-          </div>
+          {draft.webRules.map((rule, index) => <div className="lr-rule" key={index}>
+            <div className="lr-rule-main"><input aria-label={`URL pattern ${index + 1}`} className="lr-mono" value={rule.pattern} spellCheck={false} placeholder="^https://example\.com/" onChange={event => patchRule(index, { pattern: event.target.value })} /><WebActionSelect label={`Web action ${index + 1}`} value={rule.action} onChange={action => patchRule(index, { action })} /></div>
+            <div className="lr-rule-controls"><small>Rule {index + 1}</small><button aria-label={`Move rule ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button><button aria-label={`Move rule ${index + 1} down`} disabled={index === draft.webRules.length - 1} onClick={() => move(index, 1)}>↓</button><button aria-label={`Remove web rule ${index + 1}`} onClick={() => edit({ ...draft, webRules: draft.webRules.filter((_, i) => i !== index) })}>×</button></div>
+          </div>)}
+          {!draft.webRules.length && <p className="lr-empty">All web links use the default above.</p>}
           <div className="lr-tester"><label htmlFor="lr-sample">Check a link</label><input id="lr-sample" value={sample} spellCheck={false} onChange={event => setSample(event.target.value)} /><p role="status">{sampleResult ? <><strong>{webActionLabels[sampleResult.action]}</strong><span> · {sampleResult.ruleIndex < 0 ? "Default destination" : `Rule ${sampleResult.ruleIndex + 1}`}</span></> : checked ? "Enter an HTTP(S) link" : "Fix the rules to test a link"}</p></div>
         </section>
         <section className="lr-web-examples" aria-labelledby="lr-examples-title">
